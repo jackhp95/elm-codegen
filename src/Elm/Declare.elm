@@ -920,7 +920,7 @@ buildRecord (Record r) =
     let
         annotation : Elm.Annotation.Annotation
         annotation =
-            Elm.Annotation.record r.fields
+            Elm.Annotation.record (List.reverse r.fields)
 
         inner : Annotation
         inner =
