@@ -144,6 +144,11 @@ listMap arg arg0 =
 {- Exact output! -}
 
 
+box : String -> Type.Annotation -> Elm.Expression
+box name annotation =
+    Elm.value { importFrom = [ "Box" ], name = name, annotation = Just annotation }
+
+
 generatedCode : Test
 generatedCode =
     describe "Exact Output"
@@ -438,6 +443,91 @@ generatedCode =
                         myTriple : ( Float, (), Int )
                         myTriple =
                             ( 10.5 - 3.2, (), 1 + 2 )
+                        """
+        , test "Three arguments sharing a type variable keep their signature" <|
+            \_ ->
+                Elm.fn3 (Arg.varWith "a" (Type.var "a"))
+                    (Arg.varWith "b" (Type.var "a"))
+                    (Arg.varWith "c" (Type.var "a"))
+                    (\a b c ->
+                        Elm.apply
+                            (box "pick" (Type.function [ Type.list (Type.var "a") ] (Type.var "a")))
+                            [ Elm.list [ a, b, c ] ]
+                    )
+                    |> Elm.declaration "three"
+                    |> Elm.Expect.declarationAs
+                        """
+                        three : a -> a -> a -> a
+                        three a b c =
+                            Box.pick [ a, b, c ]
+                        """
+        , test "An untyped argument shared through a call resolves to the concrete type" <|
+            \_ ->
+                Elm.fn (Arg.var "x")
+                    (\x ->
+                        Elm.apply (box "join" (Type.function [ Type.list Type.string ] Type.string))
+                            [ Elm.apply (box "triple" (Type.function [ Type.var "a", Type.var "a", Type.var "a" ] (Type.list (Type.var "a")))) [ x, x, x ] ]
+                    )
+                    |> Elm.declaration "joined"
+                    |> Elm.Expect.declarationAs
+                        """
+                        joined : String -> String
+                        joined x =
+                            Box.join (Box.triple x x x)
+                        """
+        , test "Inferences from sibling expressions are reconciled" <|
+            \_ ->
+                Elm.fn2 (Arg.var "x0")
+                    (Arg.var "x1")
+                    (\x0 x1 ->
+                        Elm.apply (box "pair" (Type.function [ Type.var "a", Type.var "b" ] (Type.tuple (Type.var "a") (Type.var "b"))))
+                            [ Elm.apply (box "triple" (Type.function [ Type.var "a", Type.var "a", Type.var "a" ] (Type.list (Type.var "a")))) [ x0, x0, x1 ]
+                            , Elm.apply (box "join" (Type.function [ Type.list Type.string ] Type.string)) [ x1 ]
+                            ]
+                    )
+                    |> Elm.declaration "paired"
+                    |> Elm.Expect.declarationAs
+                        """
+                        paired : List String -> List String -> ( List (List String), String )
+                        paired x0 x1 =
+                            Box.pair (Box.triple x0 x0 x1) (Box.join x1)
+                        """
+        , test "Variables bound to each other in a cycle do not hang inference" <|
+            \_ ->
+                Elm.fn2 (Arg.var "x0")
+                    (Arg.var "x1")
+                    (\x0 x1 ->
+                        Elm.apply
+                            (box "fold"
+                                (Type.function
+                                    [ Type.function [ Type.var "a", Type.var "b" ] (Type.var "b"), Type.var "b", Type.list (Type.var "a") ]
+                                    (Type.var "b")
+                                )
+                            )
+                            [ Elm.apply
+                                (box "same" (Type.function [ Type.var "a", Type.var "b" ] (Type.function [ Type.var "b", Type.var "a" ] (Type.var "a"))))
+                                [ x1, x0 ]
+                            , x1
+                            , x1
+                            ]
+                    )
+                    |> Elm.declaration "folded"
+                    |> Elm.Expect.declarationAs
+                        """
+                        folded x0 x1 =
+                            Box.fold (Box.same x1 x0) x1 x1
+                        """
+        , test "A clash between a concrete type and a bound variable keeps the signature" <|
+            \_ ->
+                Elm.apply
+                    (box "f" (Type.function [ Type.list Type.string, Type.list Type.int ] Type.int))
+                    [ Elm.list [], Elm.list [] ]
+                    |> Elm.declaration "clash"
+                    |> Elm.Expect.declarationAs
+                        """
+                        clash : Int
+                        clash =
+                            Box.f [] []
                         """
         ]
 

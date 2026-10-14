@@ -373,6 +373,44 @@ mergeInferences :
     -> Dict String Annotation.TypeAnnotation
     -> Dict String Annotation.TypeAnnotation
 mergeInferences one two =
+    Dict.foldl
+        (\key oneVal merged ->
+            case Dict.get key two of
+                Just twoVal ->
+                    bindImplied oneVal twoVal merged
+
+                Nothing ->
+                    merged
+        )
+        (mergeKeepingFirst one two)
+        one
+
+
+bindImplied :
+    Annotation.TypeAnnotation
+    -> Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+bindImplied one two inferences =
+    case ( one, two ) of
+        ( Annotation.GenericType _, Annotation.GenericType _ ) ->
+            inferences
+
+        ( Annotation.GenericType name, concrete ) ->
+            addInference name concrete inferences
+
+        ( concrete, Annotation.GenericType name ) ->
+            addInference name concrete inferences
+
+        _ ->
+            inferences
+
+
+mergeKeepingFirst :
+    Dict String Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+mergeKeepingFirst one two =
     Dict.merge
         Dict.insert
         (\key oneVal twoVal d ->
@@ -1975,20 +2013,9 @@ unifiable aliases vars one two =
         Annotation.GenericType varName ->
             case Dict.get varName vars of
                 Nothing ->
-                    case two of
-                        Annotation.GenericType varNameB ->
-                            if varNameB == varName then
-                                ( vars, Ok one )
-
-                            else
-                                ( addInference varName two vars
-                                , Ok two
-                                )
-
-                        _ ->
-                            ( addInference varName two vars
-                            , Ok two
-                            )
+                    ( addInference varName two vars
+                    , Ok two
+                    )
 
                 Just found ->
                     case two of
@@ -2024,9 +2051,24 @@ unifiable aliases vars one two =
                         ( vars, Err (UnableToUnify one two) )
 
                 Annotation.GenericType b ->
-                    ( addInference b one vars
-                    , Ok one
-                    )
+                    case Dict.get b vars of
+                        Nothing ->
+                            ( addInference b one vars
+                            , Ok one
+                            )
+
+                        Just foundTwo ->
+                            case followVariables vars (Set.singleton b) foundTwo of
+                                Nothing ->
+                                    ( vars, Ok one )
+
+                                Just resolved ->
+                                    case unifiable aliases vars one resolved of
+                                        ( _, Err _ ) ->
+                                            ( vars, Ok one )
+
+                                        ok ->
+                                            ok
 
                 _ ->
                     case unifyWithAlias aliases vars oneName oneVars two of
@@ -2541,6 +2583,25 @@ getFieldFromList selector fields =
                 getFieldFromList selector remain
 
 
+followVariables : VariableCache -> Set.Set String -> Annotation.TypeAnnotation -> Maybe Annotation.TypeAnnotation
+followVariables vars seen annotation =
+    case annotation of
+        Annotation.GenericType name ->
+            if Set.member name seen then
+                Nothing
+
+            else
+                case Dict.get name vars of
+                    Nothing ->
+                        Just annotation
+
+                    Just next ->
+                        followVariables vars (Set.insert name seen) next
+
+        _ ->
+            Just annotation
+
+
 addInference :
     String
     -> Annotation.TypeAnnotation
@@ -2551,7 +2612,11 @@ addInference key value infs =
         (\maybeValue ->
             case maybeValue of
                 Nothing ->
-                    Just value
+                    if value == Annotation.GenericType key then
+                        Nothing
+
+                    else
+                        Just value
 
                 Just (Annotation.GenericRecord (Node.Node range recordName) (Node.Node fieldRange fields)) ->
                     case value of
