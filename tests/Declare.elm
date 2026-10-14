@@ -21,6 +21,7 @@ suite =
         , aliasWithTest
         , customTypeTest
         , customTypeWithTest
+        , recordTest
         , newStyleTest
         , ports
         ]
@@ -180,6 +181,25 @@ customTypeWithTest =
                     type MyType addVar twoVar oneVar
                         = One oneVar
                         | Two twoVar
+                    """
+
+
+recordTest : Test
+recordTest =
+    let
+        size =
+            Elm.Declare.record "Size"
+                |> Elm.Declare.withField "width" .width Type.int
+                |> Elm.Declare.withField "height" .height Type.int
+                |> Elm.Declare.buildRecord
+    in
+    test "Elm.Declare.record alias keeps field order" <|
+        \_ ->
+            size.declaration
+                |> Elm.Expect.declarationAs
+                    """
+                    type alias Size =
+                        { width : Int, height : Int }
                     """
 
 
