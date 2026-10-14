@@ -1975,20 +1975,9 @@ unifiable aliases vars one two =
         Annotation.GenericType varName ->
             case Dict.get varName vars of
                 Nothing ->
-                    case two of
-                        Annotation.GenericType varNameB ->
-                            if varNameB == varName then
-                                ( vars, Ok one )
-
-                            else
-                                ( addInference varName two vars
-                                , Ok two
-                                )
-
-                        _ ->
-                            ( addInference varName two vars
-                            , Ok two
-                            )
+                    ( addInference varName two vars
+                    , Ok two
+                    )
 
                 Just found ->
                     case two of
@@ -2551,7 +2540,11 @@ addInference key value infs =
         (\maybeValue ->
             case maybeValue of
                 Nothing ->
-                    Just value
+                    if value == Annotation.GenericType key then
+                        Nothing
+
+                    else
+                        Just value
 
                 Just (Annotation.GenericRecord (Node.Node range recordName) (Node.Node fieldRange fields)) ->
                     case value of

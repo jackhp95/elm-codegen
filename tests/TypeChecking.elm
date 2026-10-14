@@ -144,6 +144,11 @@ listMap arg arg0 =
 {- Exact output! -}
 
 
+box : String -> Type.Annotation -> Elm.Expression
+box name annotation =
+    Elm.value { importFrom = [ "Box" ], name = name, annotation = Just annotation }
+
+
 generatedCode : Test
 generatedCode =
     describe "Exact Output"
@@ -438,6 +443,23 @@ generatedCode =
                         myTriple : ( Float, (), Int )
                         myTriple =
                             ( 10.5 - 3.2, (), 1 + 2 )
+                        """
+        , test "Three arguments sharing a type variable keep their signature" <|
+            \_ ->
+                Elm.fn3 (Arg.varWith "a" (Type.var "a"))
+                    (Arg.varWith "b" (Type.var "a"))
+                    (Arg.varWith "c" (Type.var "a"))
+                    (\a b c ->
+                        Elm.apply
+                            (box "pick" (Type.function [ Type.list (Type.var "a") ] (Type.var "a")))
+                            [ Elm.list [ a, b, c ] ]
+                    )
+                    |> Elm.declaration "three"
+                    |> Elm.Expect.declarationAs
+                        """
+                        three : a -> a -> a -> a
+                        three a b c =
+                            Box.pick [ a, b, c ]
                         """
         ]
 
