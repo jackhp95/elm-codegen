@@ -373,6 +373,44 @@ mergeInferences :
     -> Dict String Annotation.TypeAnnotation
     -> Dict String Annotation.TypeAnnotation
 mergeInferences one two =
+    Dict.foldl
+        (\key oneVal merged ->
+            case Dict.get key two of
+                Just twoVal ->
+                    bindImplied oneVal twoVal merged
+
+                Nothing ->
+                    merged
+        )
+        (mergeKeepingFirst one two)
+        one
+
+
+bindImplied :
+    Annotation.TypeAnnotation
+    -> Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+bindImplied one two inferences =
+    case ( one, two ) of
+        ( Annotation.GenericType _, Annotation.GenericType _ ) ->
+            inferences
+
+        ( Annotation.GenericType name, concrete ) ->
+            addInference name concrete inferences
+
+        ( concrete, Annotation.GenericType name ) ->
+            addInference name concrete inferences
+
+        _ ->
+            inferences
+
+
+mergeKeepingFirst :
+    Dict String Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+    -> Dict String Annotation.TypeAnnotation
+mergeKeepingFirst one two =
     Dict.merge
         Dict.insert
         (\key oneVal twoVal d ->

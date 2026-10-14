@@ -475,6 +475,23 @@ generatedCode =
                         joined x =
                             Box.join (Box.triple x x x)
                         """
+        , test "Inferences from sibling expressions are reconciled" <|
+            \_ ->
+                Elm.fn2 (Arg.var "x0")
+                    (Arg.var "x1")
+                    (\x0 x1 ->
+                        Elm.apply (box "pair" (Type.function [ Type.var "a", Type.var "b" ] (Type.tuple (Type.var "a") (Type.var "b"))))
+                            [ Elm.apply (box "triple" (Type.function [ Type.var "a", Type.var "a", Type.var "a" ] (Type.list (Type.var "a")))) [ x0, x0, x1 ]
+                            , Elm.apply (box "join" (Type.function [ Type.list Type.string ] Type.string)) [ x1 ]
+                            ]
+                    )
+                    |> Elm.declaration "paired"
+                    |> Elm.Expect.declarationAs
+                        """
+                        paired : List String -> List String -> ( List (List String), String )
+                        paired x0 x1 =
+                            Box.pair (Box.triple x0 x0 x1) (Box.join x1)
+                        """
         , test "Variables bound to each other in a cycle do not hang inference" <|
             \_ ->
                 Elm.fn2 (Arg.var "x0")
