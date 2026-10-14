@@ -2013,9 +2013,24 @@ unifiable aliases vars one two =
                         ( vars, Err (UnableToUnify one two) )
 
                 Annotation.GenericType b ->
-                    ( addInference b one vars
-                    , Ok one
-                    )
+                    case Dict.get b vars of
+                        Nothing ->
+                            ( addInference b one vars
+                            , Ok one
+                            )
+
+                        Just foundTwo ->
+                            case followVariables vars (Set.singleton b) foundTwo of
+                                Nothing ->
+                                    ( vars, Ok one )
+
+                                Just resolved ->
+                                    case unifiable aliases vars one resolved of
+                                        ( _, Err _ ) ->
+                                            ( vars, Ok one )
+
+                                        ok ->
+                                            ok
 
                 _ ->
                     case unifyWithAlias aliases vars oneName oneVars two of
@@ -2528,6 +2543,25 @@ getFieldFromList selector fields =
 
             else
                 getFieldFromList selector remain
+
+
+followVariables : VariableCache -> Set.Set String -> Annotation.TypeAnnotation -> Maybe Annotation.TypeAnnotation
+followVariables vars seen annotation =
+    case annotation of
+        Annotation.GenericType name ->
+            if Set.member name seen then
+                Nothing
+
+            else
+                case Dict.get name vars of
+                    Nothing ->
+                        Just annotation
+
+                    Just next ->
+                        followVariables vars (Set.insert name seen) next
+
+        _ ->
+            Just annotation
 
 
 addInference :
